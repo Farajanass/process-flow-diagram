@@ -1,98 +1,112 @@
 ---
 name: process-flow-diagram
-description: Turn a described SAP business process (purchase order, order-to-cash, goods movement, or any other workflow) into a live, editable diagram published as a Claude Artifact. Boxes can be edited in place, dragged to reposition, and sticky notes added directly in the browser — built for walking a stakeholder or dev team through a process on a call and annotating it as the conversation happens. Use whenever someone needs a diagram to explain or walk through an SAP process, especially when they want to adjust or annotate it live during a meeting.
+description: Turn a described SAP business process (order-to-cash, procure-to-pay, returns, goods movement, warehouse flow, or any other workflow) into a live, editable diagram published as a Claude Artifact, or saved as a standalone HTML file when Artifacts are not available. Boxes can be edited, dragged, added, removed and connected in the browser, sticky notes added, and the result copied back as JSON to keep a saved version. Built for walking a stakeholder or dev team through a process on a call and changing it as the conversation happens. Use whenever someone needs a diagram to explain, design or walk through an SAP process, especially in a workshop or meeting.
 ---
 
 # SAP Process Flow Diagram
 
-Produces a self-contained HTML page (published as an Artifact) that renders a process
-diagram from a small JSON description. Every box is editable text, every box is
-draggable, and a toolbar button adds sticky notes — all client-side, no install,
-works the moment the link opens in a browser.
+Produces one self-contained HTML page that renders a process diagram from a small JSON
+object. Everything runs client-side: no install, works the moment the page opens.
 
-The bundled `references/template.html` already contains the full rendering engine
-(layout, SVG connector routing, drag, edit, notes, print). Building a new diagram
-means replacing its `DIAGRAM_DATA` object — never rewrite the engine.
+During the meeting the user can:
+- edit any text in place, drag boxes, and the arrows reroute around other boxes
+- **+ Add step**, **Connect** two boxes (connect the same pair again to remove the arrow), remove a box with its ×
+- drop sticky notes
+- **Save HTML**: a standalone file of the diagram with every edit and note, to keep or email to the client
+- **Copy JSON** to take the edited diagram back to Claude and save it as a new version
+- **Export PNG** (diagram only, for slides and emails) or **Print / PDF** (whole page, from a standalone file)
 
-## Step 1 — Gather the process
+`references/template.html` holds the full engine and a working SAP MM procure-to-pay
+example. Building a new diagram means replacing its `DIAGRAM_DATA` object and the static
+`<title>`. Never rewrite the engine.
 
-Ask for whatever isn't already given:
-- Process name and module (e.g. "SAP MM purchase order", "SD order-to-cash", "EWM goods receipt")
-- The ordered steps, with the SAP transaction code and document type for each if known
-- Decision or branch points (e.g. "is a vendor already sourced", "does the match pass")
-- Where it can fail or loop back (blocked, rejected, reworked)
+## Step 1: Gather the process
 
-**Do not invent transaction codes or document types you're not confident about.**
-If the user hasn't specified them and you don't know them cold, ask, or leave the
-`detail` field to plain business language instead of fabricated tcodes. A wrong
-tcode in a meeting undermines the whole diagram.
+Ask only for what is missing, in one short message. Sensible defaults are listed so you
+can proceed without a second round trip.
 
-## Step 2 — Map to the grid
+| Need | Why it matters | Default if not given |
+|---|---|---|
+| Process and module (e.g. "SD order-to-cash", "EWM inbound") | Title, zones, vocabulary | none, must ask |
+| Release: ECC or S/4HANA | Transactions, document types and some flows differ (e.g. credit management, embedded EWM) | S/4HANA, and say so in the eyebrow |
+| Warehouse: none, WM, or EWM | Picking and putaway steps look different | leave the warehouse step generic |
+| Ordered steps, with tcode and document type if known | Box content | standard SAP flow for that process |
+| Decision points and failure paths (blocks, rejections, rework) | Branches, the part stakeholders argue about | the standard block points for that process |
+| Audience: business users or IT/dev | Business: plain words, fewer tcodes. IT: tcodes, doc types, movement types | business |
 
-The layout is a simple grid, not a free-form canvas:
-- **Columns** = sequence/stage, left to right. The main flow lives in column order.
-- **Row 0** = the main spine — the steps that happen in the normal, no-exceptions path.
-- **Row 1, 2...** = branches below the step they hang off (decision points, alternate
-  paths, error/rework outcomes).
+If the user gives a client-specific process ("our returns flow"), keep their step names
+and Z-transactions exactly as given. Do not standardise them.
 
-Look at the bundled example in `references/template.html` (a full SAP MM purchase
-order flow: PR → sourcing decision → optional RFQ → PO → GR → IR → three-way match →
-payment, with a blocked/rework branch) before building a new one — it demonstrates
-every pattern below in a working diagram.
+## Step 2: Accuracy rules (an SAP consultant will read this diagram)
 
-Assign each node a `type`, which drives both color and meaning:
+A wrong transaction code in front of a client undermines the whole diagram.
+- Only write a tcode, document type, movement type or billing type you are certain of.
+- If you are unsure, write plain business language in `detail`, or write the value followed by `(to confirm)` so the consultant checks it before the meeting.
+- Never invent document numbers that look real for a specific client. Example numbers like `PO 4500012345` are fine and read as illustrative.
+- Do not mix releases in one diagram. If a step differs between ECC and S/4HANA, follow the release in the eyebrow and mention the other in the footnote.
+- When you made assumptions (release, warehouse type, standard flow), list them in one line when you hand over the diagram.
+
+## Step 3: Map to the grid
+
+The layout is a grid:
+- **Columns** = sequence, left to right.
+- **Row 0** = the main spine, the normal path with no exceptions. The summary strip under the diagram is built from row 0.
+- **Row 1, 2...** = branches below the step they hang off: decisions, alternative paths, blocks, rework.
+
+Node `type` drives both colour and meaning:
+
 | type | use for |
 |---|---|
-| `trigger` | the event that starts the process (amber) |
-| `decision` | a branch point, rendered as a pill (amber) |
-| `process` | a normal step (blue tint) |
-| `hero` | the one document/step everything else refers back to — use once per diagram (solid blue) |
-| `success` | the end state when everything goes right (green) |
-| `error` | a blocked/rejected/failure state (red) |
+| `trigger` | the event that starts the process |
+| `decision` | a branch point, short question ending in "?" |
+| `process` | a normal step |
+| `hero` | the one core document everything refers back to. Use once per diagram. |
+| `success` | the end state when everything goes right |
+| `error` | a blocked, rejected or failure state |
 
-Zones are optional vertical bands (e.g. "Procurement" / "Warehouse" / "Finance")
-defined by a column range — use them when the steps naturally group by department
-or system, skip them for a simple linear process.
+Edge `kind`:
 
-## Step 3 — Build the diagram
+| kind | use for |
+|---|---|
+| `main` | the normal flow along the spine |
+| `branch` | out of a decision, or an alternative path (e.g. order-related billing that skips delivery) |
+| `evidence` | dashed reference line, e.g. PO, GR and invoice feeding the three-way match |
+| `reject` | failure or rework path, including "released" back into the flow |
+
+Layout rules that keep the diagram readable:
+- Two nodes must never share the same column and row.
+- 5 to 12 nodes per diagram. Above 12, split into two diagrams (e.g. "order to delivery" and "billing to cash") rather than shrinking text.
+- `detail`: 2 to 4 short lines (tcode and doc type, example number, one line of what it captures). Use `\n` for line breaks.
+- Edge labels: 1 to 4 words ("Yes", "No", "released", "service items").
+- Set `short` on every row-0 node whose id is not already a clean label.
+- Zones are optional vertical bands (e.g. Sales / Logistics / Billing & FI) by column range. Use them when steps clearly belong to departments or systems.
+
+## Step 4: Build the page
 
 1. Copy `references/template.html` to a new file.
-2. Set the static `<title>` tag at the top of the file to match `meta.title` — the
-   page's JS also sets `document.title` at runtime, but the Artifact publish step
-   reads the static tag before any script runs, so both need to agree.
+2. In `<head>`, set the static `<title>` to the diagram title, and rewrite the `claude:search` meta to two or three plain sentences on this process (e.g. "Interactive SAP SD order-to-cash flow with credit block...").
 3. Replace the `DIAGRAM_DATA` object only:
-   - `meta`: eyebrow (module/context line), title, subtitle, footnote
-   - `zones`: optional column-range bands
-   - `nodes`: `{ id, col, row, type, title, short, detail }` — `detail` is optional,
-     plain text with `\n` for line breaks, keep it to 2-4 short lines (tcode, doc
-     type, doc number pattern, one line of what it captures). `short` is an optional
-     abbreviation used in the bottom summary strip (defaults to `id` uppercased) —
-     set it explicitly for row-0 nodes whenever the id isn't already a clean label.
-   - `edges`: `{ from, to, kind, label }` — `kind` is `main` (normal flow),
-     `branch` (off a decision), `evidence` (dashed reference line, e.g. into a
-     three-way-match check), or `reject` (failure/rework path). `label` is optional
-     ("Yes" / "No" / "match" / "no match" / short rework note).
-   - `glossary`: optional table of `{ step, tcode, doc, note }` rows for a reference
-     table under the diagram — good for anything with more than ~4 steps.
-3. Leave everything else (CSS, layout engine, drag/edit/note JS) untouched — it's
-   generic and handles arbitrary node counts and positions automatically. Only reach
-   into the routing logic if a specific connector needs an explicit `waypoints`
-   override (rare — the auto-router handles same-row, branch-down, and branch-up
-   cases on its own).
-4. Publish with the Artifact tool. Favicon: pick one emoji that fits the process
-   (e.g. 🧾 for procurement, 📦 for logistics, 💳 for finance).
+   - `meta`: eyebrow (module, process, release), title, subtitle (one sentence on scope), footnote (the one nuance a consultant would add out loud)
+   - `zones`, `nodes`, `edges` as in Step 3
+   - `glossary`: optional `{ step, tcode, doc, note }` rows, recommended above 4 steps
+   - `notes`: optional `{ x, y, text }` sticky notes, normally only present in JSON copied back from the page
+4. Leave everything else untouched. The router picks clean orthogonal routes around boxes and places labels off the boxes on its own. Use `waypoints` on an edge only as a last resort.
+5. Check before publishing. The page shows a yellow "Diagram data issues" banner (and console warnings) for duplicate ids, arrows to unknown nodes, unknown types or kinds, two nodes in one cell, or more than one hero. If you can run a browser or a script, open the page and confirm the banner is absent. Otherwise re-read your node and edge ids against each other.
 
-## Step 4 — Tell the user what they can do with it
+## Step 5: Deliver
 
-Mention, briefly:
-- Click any box's title or detail text to edit it in place
-- Drag a box to reposition it — connectors follow automatically
-- "+ Add note" drops a sticky note anywhere on the canvas for live annotation
-- "Export PNG" downloads just the diagram itself (boxes, connectors, notes — no
-  header, toolbar, or glossary) as an image, sized at 2x for sharing/embedding
-- "Print / PDF" captures the whole page — title, diagram, and glossary — at the
-  state it's in when clicked
-- None of this persists after the tab closes or reloads — it's a live working
-  surface for the meeting, not a saved document. If they want to keep the result,
-  print/export before closing, or ask to have the diagram rebuilt from the final
-  state as a new artifact.
+- **Artifact tools available** (Claude apps, or a Claude Code session with an artifacts server): publish the page as an artifact. If the tool asks for an icon, use a plain word such as `diagram`. Then, if a `declare_capabilities` tool exists, declare `{ "downloads": {} }` on it: the Claude viewer blocks plain downloads and printing, and this capability lets Export PNG and Save HTML save files. Without it the page still works and falls back to showing the image or the HTML to copy.
+- **No artifact tool** (other AI tools, plain Claude Code): save the page as a `.html` file with a clear name (e.g. `sd-order-to-cash.html`) and tell the user to open it in a browser. Everything works the same offline.
+
+Then tell the user, briefly:
+- click text to edit, drag boxes, + Add step, Connect (click source, then target, Esc to stop)
+- edits live only in the open page. To keep them: **Save HTML** for a file they own, or **Copy JSON** pasted back to you so you publish a saved version
+- in the Claude viewer, print from a saved HTML file (the viewer blocks printing)
+- the assumptions you made (release, warehouse, any `(to confirm)` values)
+
+## Step 6: Saving a version from pasted JSON
+
+When the user pastes JSON copied from the page (it starts with "Rebuild this process-flow-diagram"):
+- use it as `DIAGRAM_DATA` as-is. It contains pixel `x`/`y` positions for every box, so the layout comes back exactly as they left it, with their notes
+- do not reorder, rename or "clean up" their edits unless asked
+- republish (same artifact if possible) or save the file again

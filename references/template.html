@@ -1,6 +1,11 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
 <meta charset="utf-8" />
-<title>Process Flow Diagram</title>
-<style>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Purchase Order Flow</title>
+<meta name="claude:search" content="Interactive SAP process flow diagram. Boxes for each step of the process, with decisions, blocks and rework paths drawn as arrows; boxes can be edited, dragged, added and connected live during a meeting, with sticky notes. Looks like a swimlane or BPMN-style flowchart with a transaction code glossary underneath." />
+<style id="diagram-style">
   :root {
     --bg: #eef1f6;
     --surface: #ffffff;
@@ -63,11 +68,11 @@
 
   .header-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
   .header { display: flex; flex-direction: column; gap: 8px; max-width: 720px; }
-  .eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); font-weight: 600; outline: none; }
   h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; outline: none; }
   .subtitle { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--ink-muted); max-width: 620px; outline: none; }
 
-  .toolbar { display: flex; gap: 8px; flex: none; }
+  .toolbar { display: flex; gap: 8px; flex: none; flex-wrap: wrap; }
   .toolbar button {
     font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer;
     border: 1px solid var(--border); background: var(--surface); color: var(--ink);
@@ -76,15 +81,22 @@
   .toolbar button:hover { border-color: var(--accent-line); color: var(--accent); }
   .toolbar button.primary { background: var(--accent); border-color: var(--accent-line); color: #fff; }
   .toolbar button.primary:hover { opacity: 0.92; color: #fff; }
+  .toolbar button.active { background: var(--decision-fill); border-color: var(--decision-line); color: var(--decision); }
 
   .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; color: var(--ink-muted); }
   .legend-item { display: flex; align-items: center; gap: 7px; }
   .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; border: 1.5px solid; }
   .hint { margin-left: auto; color: var(--zone-label); }
 
+  .warnings { display: none; padding: 12px 16px; border-radius: 10px; border: 1.5px solid var(--decision-line); background: var(--decision-fill); color: var(--decision); font-size: 13px; line-height: 1.55; }
+  .warnings.show { display: block; }
+  .warnings ul { margin: 4px 0 0; padding-left: 18px; }
+
   .canvas-scroller { overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
   .canvas { position: relative; }
   .canvas svg { position: absolute; top: 0; left: 0; pointer-events: none; }
+  .canvas.connecting .node { cursor: crosshair; }
+  .canvas.connecting .node .title, .canvas.connecting .node .detail { cursor: crosshair; }
 
   .zone-label { position: absolute; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--zone-label); top: 20px; pointer-events: none; }
 
@@ -94,9 +106,16 @@
     cursor: grab; user-select: none;
   }
   .node.dragging { cursor: grabbing; box-shadow: 0 6px 18px rgba(0,0,0,0.18); z-index: 20; }
+  .node.connect-source { box-shadow: 0 0 0 3px var(--decision-line); }
   .node .title { font-size: 13.5px; font-weight: 600; line-height: 1.28; outline: none; cursor: text; }
   .node .detail { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; opacity: 0.92; white-space: pre-line; outline: none; cursor: text; margin-top: 2px; }
   .node .title:focus, .node .detail:focus { box-shadow: 0 0 0 2px var(--accent-line); border-radius: 3px; }
+  .node .node-close {
+    position: absolute; top: 3px; right: 5px; border: none; background: none; cursor: pointer;
+    color: inherit; opacity: 0; font-size: 14px; line-height: 1; padding: 2px;
+  }
+  .node:hover .node-close { opacity: 0.55; }
+  .node .node-close:hover { opacity: 1; }
 
   .node.trigger { background: var(--trigger-fill); border-color: var(--trigger-line); color: var(--trigger); }
   .node.decision { background: var(--decision-fill); border-color: var(--decision-line); color: var(--decision); align-items: center; text-align: center; border-radius: 14px; }
@@ -105,7 +124,7 @@
   .node.success { background: var(--success-fill); border-color: var(--success-line); color: var(--success); }
   .node.error { background: var(--error-fill); border-color: var(--error-line); color: var(--error); }
 
-  .edge-label { position: absolute; font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface); pointer-events: none; white-space: nowrap; }
+  .edge-label { position: absolute; transform: translate(-50%, -50%); font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface); pointer-events: none; white-space: nowrap; z-index: 5; }
 
   .flow-line { fill: none; stroke-width: 2; }
   .flow-line.main { stroke-width: 2.5; }
@@ -146,8 +165,17 @@
 
   .footnote { font-size: 12.5px; color: var(--ink-muted); line-height: 1.6; max-width: 720px; outline: none; }
 
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; max-width: 90vw; }
+  .toast.show { opacity: 1; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 60; }
+  .modal.show { display: flex; }
+  .modal-box { background: var(--surface); color: var(--ink); border-radius: 12px; padding: 18px; width: min(760px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+  .modal-box textarea { width: 100%; height: 340px; font-family: var(--font-mono); font-size: 12px; background: var(--surface-alt); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .modal-box button { align-self: flex-end; font: 600 13px var(--font-sans); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; }
+
   @media print {
-    .toolbar, .hint { display: none; }
+    .toolbar, .hint, .warnings, .toast, .node-close { display: none !important; }
     body { padding: 0; }
     .canvas-scroller { border: none; overflow: visible; }
   }
@@ -156,7 +184,8 @@
     h1 { font-size: 24px; }
   }
 </style>
-
+</head>
+<body>
 <div class="page">
   <div class="header-row">
     <div class="header">
@@ -166,16 +195,22 @@
     </div>
     <div class="toolbar">
       <button class="primary" id="add-note-btn">+ Add note</button>
+      <button id="add-step-btn">+ Add step</button>
+      <button id="connect-btn" title="Click a source box, then a target box. Connecting the same pair again removes the arrow.">Connect</button>
       <button id="export-png-btn">Export PNG</button>
+      <button id="save-html-btn" title="Saves this diagram with your edits as a standalone .html file">Save HTML</button>
       <button id="print-btn">Print / PDF</button>
+      <button id="copy-json-btn" title="Copies the current diagram (your edits, moves and notes) so Claude can rebuild it as a saved version">Copy JSON</button>
     </div>
   </div>
+
+  <div class="warnings" id="warnings"></div>
 
   <div class="legend" id="legend"></div>
 
   <div class="canvas-scroller">
     <div class="canvas" id="canvas">
-      <svg id="edge-svg"><defs id="edge-defs"></defs></svg>
+      <svg id="edge-svg"></svg>
     </div>
   </div>
 
@@ -191,24 +226,39 @@
   <p class="footnote" id="footnote" contenteditable="true"></p>
 </div>
 
-<script>
-/*
-  DIAGRAM_DATA schema — see SKILL.md for the authoring guide.
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <strong id="modal-title"></strong>
+    <span id="modal-text" style="font-size:13px;color:var(--ink-muted)"></span>
+    <textarea id="modal-textarea" readonly></textarea>
+    <img id="modal-img" alt="Diagram image" style="max-width:100%;max-height:60vh;object-fit:contain;border:1px solid var(--border);border-radius:8px;background:#fff" />
+    <button id="modal-close">Close</button>
+  </div>
+</div>
 
-  meta: { eyebrow, title, subtitle, footnote }
-  zones: [{ label, colStart, colEnd }]               // vertical background bands, by column range
-  nodes: [{ id, col, row, type, title, short, detail }] // row 0 = main spine, row 1+ = branches below
-    // short: optional abbreviation for the bottom summary strip (defaults to id.toUpperCase())
-  edges: [{ from, to, kind, label, fromSide, toSide, waypoints }]
-    kind: 'main' | 'branch' | 'evidence' | 'reject'
-  glossary: [{ step, tcode, doc, note }]               // optional reference table
+<script id="engine">
+/*
+  DIAGRAM_DATA schema (authoring guide in SKILL.md). Replace ONLY this object.
+
+  meta:     { eyebrow, title, subtitle, footnote }
+  zones:    [{ label, colStart, colEnd }]             // optional vertical bands by column range
+  nodes:    [{ id, col, row, type, title, short, detail, x, y }]
+            // type: trigger | decision | process | hero | success | error
+            // row 0 = main spine, row 1+ = branches below
+            // short: optional label for the bottom summary strip (defaults to id uppercased)
+            // x, y: optional pixel position, only present in JSON copied back from the page
+  edges:    [{ from, to, kind, label, waypoints }]
+            // kind: main | branch | evidence | reject
+  glossary: [{ step, tcode, doc, note }]              // optional reference table
+  notes:    [{ x, y, text }]                          // optional sticky notes
 */
 const DIAGRAM_DATA = {
   meta: {
     eyebrow: "SAP MM · Procure-to-Pay",
     title: "Purchase Order Flow",
     subtitle: "The standard document chain from requisition to payment, including the sourcing decision and the three-way match that gates every vendor invoice.",
-    footnote: "Three-way match compares the purchase order, the goods receipt, and the invoice. When quantity or price fall outside tolerance, the invoice is blocked in MIRO and released manually via MRBR after the variance is resolved."
+    footnote: "Three-way match compares the purchase order, the goods receipt, and the invoice. When quantity or price fall outside tolerance, the invoice is blocked for payment and released via MRBR once the variance is resolved."
   },
   zones: [
     { label: "Procurement", colStart: 0, colEnd: 1 },
@@ -222,7 +272,7 @@ const DIAGRAM_DATA = {
     { id: "po", col: 1, row: 0, type: "hero", title: "Purchase Order", short: "PO", detail: "ME21N · doc type NB\nPO 4500012345\nVendor, material, qty,\nnet price, delivery date" },
     { id: "gr", col: 2, row: 0, type: "process", title: "Goods Receipt", short: "GR", detail: "MIGO · movement 101\nMaterial doc 5000067890\nrefs PO 4500012345" },
     { id: "ir", col: 3, row: 0, type: "process", title: "Invoice Receipt", short: "IR", detail: "MIRO · doc type RE\nInvoice 5100034567\nvendor bill vs PO price" },
-    { id: "match", col: 3, row: 1, type: "decision", title: "Three-way match — PO = GR = IR?" },
+    { id: "match", col: 3, row: 1, type: "decision", title: "Three-way match: PO = GR = IR?" },
     { id: "payment", col: 4, row: 0, type: "success", title: "Payment Run", short: "Payment", detail: "F110 · doc type KZ\nOpen item cleared,\nPO history closed" },
     { id: "blocked", col: 3, row: 2, type: "error", title: "Invoice blocked", detail: "Price / qty variance\nRelease via MRBR" }
   ],
@@ -238,11 +288,11 @@ const DIAGRAM_DATA = {
     { from: "ir", to: "match", kind: "evidence" },
     { from: "match", to: "payment", kind: "main", label: "match" },
     { from: "match", to: "blocked", kind: "reject", label: "no match" },
-    { from: "blocked", to: "ir", kind: "reject", label: "rework · recheck invoice" }
+    { from: "blocked", to: "ir", kind: "reject", label: "rework" }
   ],
   glossary: [
     { step: "Requisition", tcode: "ME51N", doc: "PR, type NB", note: "Internal request for material or service, no vendor commitment yet." },
-    { step: "Sourcing", tcode: "ME41–ME49", doc: "RFQ, type AN", note: "Only when no existing source: request and compare vendor quotes." },
+    { step: "Sourcing", tcode: "ME41 to ME49", doc: "RFQ, type AN", note: "Only when no existing source: request and compare vendor quotes." },
     { step: "Order", tcode: "ME21N", doc: "PO, type NB", note: "Legal commitment: vendor, quantity, net price, delivery date." },
     { step: "Receipt", tcode: "MIGO", doc: "Material doc, mvt 101", note: "Goods physically received, quantity posted against the PO." },
     { step: "Invoice", tcode: "MIRO", doc: "Invoice, type RE", note: "Vendor bill entered and checked against the PO and goods receipt." },
@@ -250,33 +300,238 @@ const DIAGRAM_DATA = {
   ]
 };
 
-// ---------- layout engine ----------
-const GRID = { colW: 260, rowH: 200, padX: 60, padY: 70, gutter: 40 };
+// ================= engine (generic, do not edit per diagram) =================
+const GRID = { colW: 260, rowH: 200, padX: 60, padY: 90, gutter: 40 };
+const ROUTE_GAP = 24;
 const NODE_SIZE = {
   trigger: { w: 210, h: 108 }, process: { w: 210, h: 100 }, hero: { w: 230, h: 148 },
   success: { w: 210, h: 100 }, error: { w: 220, h: 96 }, decision: { w: 190, h: 110 }
 };
+const KINDS = ["main", "branch", "evidence", "reject"];
 const ARROW_COLOR = { main: "var(--accent-line)", branch: "var(--decision-line)", evidence: "var(--zone-label)", reject: "var(--error-line)" };
+const LABEL_COLOR = { main: "var(--success)", branch: "var(--decision)", evidence: "var(--zone-label)", reject: "var(--error)" };
+const STROKE = { main: 2.5, branch: 1.75, evidence: 1.5, reject: 1.5 };
+const DASH = { evidence: "5 4", reject: "3 4" };
 
-const state = { nodes: {}, notes: [], noteSeq: 1 };
+const state = { nodes: {}, edges: [], notes: [], noteSeq: 1, stepSeq: 1, routes: [], connectFrom: null, connecting: false };
+
+const $ = id => document.getElementById(id);
+// untouched copy of this page, taken before anything renders: Save HTML rebuilds from it
+// Built only from this page's own style and body, so anything a host injects is left out.
+const PRISTINE_HTML = (() => {
+  const body = document.body.cloneNode(true);
+  body.querySelectorAll("script:not(#engine)").forEach(n => n.remove());
+  const search = document.querySelector('meta[name="claude:search"]');
+  return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<title>Process Flow</title>\n"
+    + (search ? search.outerHTML + "\n" : "") + $("diagram-style").outerHTML + "\n</head>\n" + body.outerHTML + "\n</html>\n";
+})();
+const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+function esc(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 function gridToPixel(col, row, w) {
   const cellX = GRID.padX + col * (GRID.colW + GRID.gutter);
   return { x: cellX + (GRID.colW - w) / 2, y: GRID.padY + row * GRID.rowH };
 }
 
+// ---------- validation: shown in the page so mistakes are visible, not silent ----------
+function validate() {
+  const warn = [];
+  const ids = new Set();
+  const cells = {};
+  DIAGRAM_DATA.nodes.forEach(n => {
+    if (ids.has(n.id)) warn.push(`Duplicate node id "${n.id}".`);
+    ids.add(n.id);
+    if (!NODE_SIZE[n.type]) warn.push(`Node "${n.id}" has unknown type "${n.type}" (shown as process).`);
+    if (n.x == null) {
+      const key = n.col + ":" + n.row;
+      if (cells[key]) warn.push(`Nodes "${cells[key]}" and "${n.id}" share column ${n.col}, row ${n.row} and overlap.`);
+      cells[key] = n.id;
+    }
+  });
+  DIAGRAM_DATA.edges.forEach(e => {
+    if (!ids.has(e.from)) warn.push(`Arrow from unknown node "${e.from}".`);
+    if (!ids.has(e.to)) warn.push(`Arrow to unknown node "${e.to}".`);
+    if (e.kind && !KINDS.includes(e.kind)) warn.push(`Arrow ${e.from} to ${e.to} has unknown kind "${e.kind}".`);
+  });
+  const heroes = DIAGRAM_DATA.nodes.filter(n => n.type === "hero").length;
+  if (heroes > 1) warn.push(`${heroes} hero nodes: keep one core document per diagram.`);
+  return warn;
+}
+
+function showWarnings(list) {
+  const el = $("warnings");
+  if (!list.length) { el.classList.remove("show"); return; }
+  list.forEach(w => console.warn("[diagram] " + w));
+  el.innerHTML = `<strong>Diagram data issues</strong><ul>${list.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+  el.classList.add("show");
+}
+
 function buildInitialState() {
   DIAGRAM_DATA.nodes.forEach(n => {
     const size = NODE_SIZE[n.type] || NODE_SIZE.process;
-    const pos = gridToPixel(n.col, n.row, size.w);
-    state.nodes[n.id] = { ...n, x: pos.x, y: pos.y, w: size.w, h: size.h };
+    const pos = gridToPixel(n.col ?? 0, n.row ?? 0, size.w);
+    state.nodes[n.id] = { ...n, type: NODE_SIZE[n.type] ? n.type : "process",
+      x: typeof n.x === "number" ? n.x : pos.x, y: typeof n.y === "number" ? n.y : pos.y, w: size.w, h: size.h };
+  });
+  state.edges = DIAGRAM_DATA.edges
+    .filter(e => state.nodes[e.from] && state.nodes[e.to])
+    .map(e => ({ ...e, kind: KINDS.includes(e.kind) ? e.kind : "branch" }));
+  (DIAGRAM_DATA.notes || []).forEach(n => state.notes.push({ id: "note-" + state.noteSeq++, x: n.x, y: n.y, text: n.text || "" }));
+}
+
+// ---------- routing ----------
+// Each arrow tries a short list of orthogonal routes in order of preference and
+// keeps the first one that neither crosses another box nor runs through its own
+// endpoints. Boxes of different heights on the same row still connect straight.
+function box(n) { return { x: n.x, y: n.y, w: n.w, h: n.h, top: n.y, bottom: n.y + n.h, left: n.x, right: n.x + n.w, cx: n.x + n.w / 2, cy: n.y + n.h / 2 }; }
+
+function segHitsRect(p, q, r) {
+  // Liang-Barsky: does segment p->q pass through rect r (positive length inside)?
+  let t0 = 0, t1 = 1;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  const P = [-dx, dx, -dy, dy], Q = [p.x - r.x, r.x + r.w - p.x, p.y - r.y, r.y + r.h - p.y];
+  for (let i = 0; i < 4; i++) {
+    if (P[i] === 0) { if (Q[i] <= 0) return false; continue; }
+    const t = Q[i] / P[i];
+    if (P[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+    else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return t1 - t0 > 1e-6;
+}
+
+function routeCost(points, e) {
+  let cost = 0;
+  const grown = n => ({ x: n.x - 6, y: n.y - 6, w: n.w + 12, h: n.h + 12 });
+  const shrunk = n => ({ x: n.x + 3, y: n.y + 3, w: n.w - 6, h: n.h - 6 });
+  for (let i = 0; i < points.length - 1; i++) {
+    const p = points[i], q = points[i + 1];
+    for (const n of Object.values(state.nodes)) {
+      const own = n.id === e.from || n.id === e.to;
+      if (segHitsRect(p, q, own ? shrunk(n) : grown(n))) cost += own ? 3 : 2;
+    }
+    for (const lb of state.labelBoxes || []) if (segHitsRect(p, q, lb)) cost += 0.5;
+  }
+  return cost + points.length * 0.01;
+}
+
+function routeCandidates(e, A, B) {
+  const list = [];
+  const right = B.cx >= A.cx;
+  const ovTop = Math.max(A.top, B.top), ovBot = Math.min(A.bottom, B.bottom);
+
+  if (e.kind === "evidence") list.push([{ x: A.cx, y: A.bottom }, sidePoint(B, A)]);
+
+  // side by side (vertical overlap): straight horizontal line
+  if (ovBot - ovTop >= 24) {
+    const y = (ovTop + ovBot) / 2;
+    list.push(right ? [{ x: A.right, y }, { x: B.left, y }] : [{ x: A.left, y }, { x: B.right, y }]);
+  }
+  // target below
+  if (B.top >= A.bottom - 4) {
+    const from = { x: A.cx, y: A.bottom }, to = { x: B.cx, y: B.top };
+    if (Math.abs(from.x - to.x) < 2) list.push([from, { x: from.x, y: to.y }]);
+    const midY = from.y + Math.max(ROUTE_GAP, (to.y - from.y) / 2);
+    list.push([from, { x: from.x, y: midY }, { x: to.x, y: midY }, to]);
+    if (Math.abs(B.cx - A.cx) > B.w / 2) list.push([from, { x: A.cx, y: B.cy }, { x: right ? B.left : B.right, y: B.cy }]);
+    const exit = { x: right ? A.right : A.left, y: A.cy };
+    list.push([exit, { x: B.cx, y: A.cy }, to]);
+  }
+  // target above
+  if (A.top >= B.bottom - 4) {
+    const exit = { x: right ? A.right : A.left, y: A.cy }, entry = { x: B.cx, y: B.bottom };
+    list.push([exit, { x: entry.x, y: exit.y }, entry]);
+    const midX = exit.x + (right ? ROUTE_GAP + 12 : -(ROUTE_GAP + 12));
+    list.push([exit, { x: midX, y: exit.y }, { x: midX, y: B.bottom + ROUTE_GAP }, { x: B.cx, y: B.bottom + ROUTE_GAP }, entry]);
+    list.push([{ x: A.cx, y: A.top }, { x: A.cx, y: B.cy }, { x: right ? B.left : B.right, y: B.cy }]);
+  }
+  // corridors above and below everything in the horizontal span
+  const x0 = Math.min(A.left, B.left), x1 = Math.max(A.right, B.right);
+  const span = Object.values(state.nodes).filter(n => n.x < x1 && n.x + n.w > x0);
+  const topY = Math.min(A.top, B.top, ...span.map(n => n.y)) - ROUTE_GAP;
+  const botY = Math.max(A.bottom, B.bottom, ...span.map(n => n.y + n.h)) + ROUTE_GAP;
+  const ax = A.cx + (right ? 24 : -24), bx = B.cx + (right ? -24 : 24);
+  list.push([{ x: ax, y: A.top }, { x: ax, y: topY }, { x: bx, y: topY }, { x: bx, y: B.top }]);
+  list.push([{ x: ax, y: A.bottom }, { x: ax, y: botY }, { x: bx, y: botY }, { x: bx, y: B.bottom }]);
+  return list;
+}
+
+function sidePoint(r, other) {
+  const dx = other.cx - r.cx, dy = other.cy - r.cy;
+  if (Math.abs(dx) * r.h > Math.abs(dy) * r.w) return dx >= 0 ? { x: r.right, y: r.cy } : { x: r.left, y: r.cy };
+  return dy >= 0 ? { x: r.cx, y: r.bottom } : { x: r.cx, y: r.top };
+}
+function sideByName(r, side, other) {
+  return side === "top" ? { x: r.cx, y: r.top } : side === "bottom" ? { x: r.cx, y: r.bottom }
+    : side === "left" ? { x: r.left, y: r.cy } : side === "right" ? { x: r.right, y: r.cy } : sidePoint(r, other);
+}
+
+function computeRoute(e) {
+  const A = box(state.nodes[e.from]), B = box(state.nodes[e.to]);
+  if (e.waypoints) return [sideByName(A, e.fromSide, B), ...e.waypoints, sideByName(B, e.toSide, A)];
+  let best = null, bestCost = Infinity;
+  for (const pts of routeCandidates(e, A, B)) {
+    const c = routeCost(pts, e);
+    if (c < bestCost) { best = pts; bestCost = c; }
+    if (c < 1) break; // first clean route wins, keeps preference order
+  }
+  return best;
+}
+
+// labels sit on the longest free segment of their own route, never on a box
+function placeLabel(points, text) {
+  const w = text.length * 6.7 + 14, h = 18;
+  const segs = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p = points[i], q = points[i + 1];
+    segs.push({ len: Math.hypot(q.x - p.x, q.y - p.y), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 });
+  }
+  segs.sort((a, b) => b.len - a.len);
+  const hits = (cx, cy) => Object.values(state.nodes).some(n =>
+    cx - w / 2 < n.x + n.w && cx + w / 2 > n.x && cy - h / 2 < n.y + n.h && cy + h / 2 > n.y);
+  for (const s of segs) if (!hits(s.mx, s.my)) return { x: s.mx, y: s.my, w, h };
+  const s = segs[0];
+  return { x: s.mx, y: s.my, w, h };
+}
+
+function computeRoutes() {
+  state.labelBoxes = [];
+  state.routes = state.edges.map(e => {
+    const points = computeRoute(e);
+    const label = e.label ? placeLabel(points, e.label) : null;
+    if (label) state.labelBoxes.push({ x: label.x - label.w / 2, y: label.y - label.h / 2, w: label.w, h: label.h });
+    return { e, points, label };
   });
 }
 
 function canvasBounds() {
   let maxX = 0, maxY = 0;
   Object.values(state.nodes).forEach(n => { maxX = Math.max(maxX, n.x + n.w); maxY = Math.max(maxY, n.y + n.h); });
-  return { width: maxX + GRID.padX, height: maxY + GRID.padY + 40 };
+  state.notes.forEach(n => { maxX = Math.max(maxX, n.x + 180); maxY = Math.max(maxY, n.y + 110); });
+  (state.routes || []).forEach(r => r.points.forEach(p => { maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }));
+  return { width: maxX + GRID.padX, height: maxY + GRID.padY };
+}
+
+function pathD(points) { return "M" + points.map(p => `${Math.round(p.x)},${Math.round(p.y)}`).join(" L"); }
+
+function markerDefs() {
+  return KINDS.map(k => `<marker id="arrow-${k}" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="${ARROW_COLOR[k]}" /></marker>`).join("");
+}
+
+function edgePath(r) {
+  const k = r.e.kind;
+  // explicit fill/stroke attributes: the PNG export SVG has no stylesheet, and a
+  // path with no fill defaults to solid black.
+  return `<path class="flow-line ${k}" d="${pathD(r.points)}" fill="none" stroke="${ARROW_COLOR[k]}" stroke-width="${STROKE[k]}"${DASH[k] ? ` stroke-dasharray="${DASH[k]}"` : ""} marker-end="url(#arrow-${k})" />`;
+}
+
+function zoneRects(bounds) {
+  return (DIAGRAM_DATA.zones || []).map(z => {
+    const start = gridToPixel(z.colStart, 0, GRID.colW);
+    const end = gridToPixel(z.colEnd, 0, GRID.colW);
+    const x = start.x - GRID.gutter / 2 + 6;
+    const width = (end.x + GRID.colW) - start.x + GRID.gutter - 12;
+    return `<rect x="${x}" y="12" width="${width}" height="${bounds.height - 24}" rx="12" fill="var(--zone-bg)" />`;
+  }).join("");
 }
 
 // ---------- rendering ----------
@@ -289,154 +544,72 @@ function render() {
 }
 
 function renderHeader() {
-  document.getElementById("eyebrow").textContent = DIAGRAM_DATA.meta.eyebrow || "";
-  document.getElementById("title").textContent = DIAGRAM_DATA.meta.title || "Process Flow";
-  document.getElementById("subtitle").textContent = DIAGRAM_DATA.meta.subtitle || "";
-  document.getElementById("footnote").textContent = DIAGRAM_DATA.meta.footnote || "";
-  document.title = DIAGRAM_DATA.meta.title || "Process Flow";
+  const m = DIAGRAM_DATA.meta || {};
+  $("eyebrow").textContent = m.eyebrow || "";
+  $("title").textContent = m.title || "Process Flow";
+  $("subtitle").textContent = m.subtitle || "";
+  $("footnote").textContent = m.footnote || "";
+  document.title = m.title || "Process Flow";
 }
 
 const LEGEND_ITEMS = [
-  { type: "trigger", label: "Trigger" },
-  { type: "decision", label: "Decision" },
-  { type: "process", label: "Process step" },
-  { type: "hero", label: "Core document" },
-  { type: "success", label: "Cleared" },
-  { type: "error", label: "Blocked" }
+  { type: "trigger", label: "Trigger" }, { type: "decision", label: "Decision" },
+  { type: "process", label: "Process step" }, { type: "hero", label: "Core document" },
+  { type: "success", label: "End state" }, { type: "error", label: "Blocked / failure" }
 ];
 function renderLegend() {
-  const el = document.getElementById("legend");
-  el.innerHTML = LEGEND_ITEMS.map(i =>
+  const used = new Set(Object.values(state.nodes).map(n => n.type));
+  $("legend").innerHTML = LEGEND_ITEMS.filter(i => used.has(i.type)).map(i =>
     `<div class="legend-item"><span class="swatch" style="background:var(--${i.type === 'hero' ? 'accent' : i.type + '-fill'});border-color:var(--${i.type === 'hero' ? 'accent-line' : i.type + '-line'})"></span>${i.label}</div>`
-  ).join("") + `<div class="hint">Drag boxes to reposition · click text to edit · + Add note for live annotation</div>`;
+  ).join("") + `<div class="hint">Drag boxes · click text to edit · Connect to draw arrows · Copy JSON to keep your changes</div>`;
 }
 
 function renderCanvas() {
-  const canvas = document.getElementById("canvas");
-  const bounds = canvasBounds();
-  canvas.style.width = bounds.width + "px";
-  canvas.style.height = bounds.height + "px";
-
-  // clear previous nodes/labels/zones (keep svg)
-  canvas.querySelectorAll(".node, .zone-label, .edge-label, .zone-rect-holder").forEach(n => n.remove());
-
-  const svg = document.getElementById("edge-svg");
-  svg.setAttribute("width", bounds.width);
-  svg.setAttribute("height", bounds.height);
-  svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
-
-  const defs = document.getElementById("edge-defs");
-  defs.innerHTML = Object.entries(ARROW_COLOR).map(([kind, color]) => `
-    <marker id="arrow-${kind}" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
-      <path d="M0,0 L8,4 L0,8 Z" fill="${color}" />
-    </marker>`).join("");
-
-  // zone bands
-  const zoneSvgParts = (DIAGRAM_DATA.zones || []).map(z => {
-    const start = gridToPixel(z.colStart, 0, GRID.colW);
-    const end = gridToPixel(z.colEnd, 0, GRID.colW);
-    const x = start.x - (GRID.gutter / 2) - 14;
-    const width = (end.x + GRID.colW) - start.x + (GRID.gutter / 2) + 28;
-    return `<rect x="${x}" y="${GRID.padY - 40}" width="${width}" height="${bounds.height - GRID.padY + 10}" rx="12" fill="var(--zone-bg)" />`;
-  }).join("");
-
-  // edges (drawn first, under nodes)
-  const edgeParts = DIAGRAM_DATA.edges.map(e => renderEdge(e)).join("");
-
-  svg.innerHTML = `<defs id="edge-defs">${defs.innerHTML}</defs>${zoneSvgParts}${edgeParts}`;
-
-  // zone labels
+  const canvas = $("canvas");
+  canvas.querySelectorAll(".node, .zone-label, .note").forEach(n => n.remove());
   (DIAGRAM_DATA.zones || []).forEach(z => {
     const start = gridToPixel(z.colStart, 0, GRID.colW);
     const label = document.createElement("div");
     label.className = "zone-label";
-    label.style.left = (start.x - (GRID.gutter / 2)) + "px";
+    label.style.left = (start.x - GRID.gutter / 2 + 20) + "px";
     label.textContent = z.label;
     canvas.appendChild(label);
   });
+  Object.values(state.nodes).forEach(n => canvas.appendChild(renderNode(n)));
+  state.notes.forEach(note => canvas.appendChild(renderNote(note)));
+  rerouteOnly();
+}
 
-  // edge labels
-  DIAGRAM_DATA.edges.forEach(e => {
-    if (!e.label) return;
-    const a = state.nodes[e.from], b = state.nodes[e.to];
-    if (!a || !b) return;
-    const mx = (a.x + a.w / 2 + b.x + b.w / 2) / 2;
-    const my = (a.y + a.h / 2 + b.y + b.h / 2) / 2;
+// redraw arrows, labels, bands and box positions after any change
+function rerouteOnly() {
+  computeRoutes();
+  const bounds = canvasBounds();
+  const canvas = $("canvas");
+  canvas.style.width = bounds.width + "px";
+  canvas.style.height = bounds.height + "px";
+  const svg = $("edge-svg");
+  svg.setAttribute("width", bounds.width);
+  svg.setAttribute("height", bounds.height);
+  svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
+  svg.innerHTML = `<defs>${markerDefs()}</defs>${zoneRects(bounds)}${state.routes.map(edgePath).join("")}`;
+
+  canvas.querySelectorAll(".node").forEach(el => {
+    const n = state.nodes[el.dataset.id];
+    if (!n) return;
+    el.style.left = n.x + "px";
+    el.style.top = n.y + "px";
+  });
+  canvas.querySelectorAll(".edge-label").forEach(el => el.remove());
+  state.routes.forEach(r => {
+    if (!r.label) return;
     const lbl = document.createElement("div");
     lbl.className = "edge-label";
-    lbl.style.left = mx + "px";
-    lbl.style.top = my + "px";
-    lbl.style.color = `var(--${e.kind === 'reject' ? 'error' : e.kind === 'main' ? 'success' : 'decision'})`;
-    lbl.textContent = e.label;
+    lbl.style.left = r.label.x + "px";
+    lbl.style.top = r.label.y + "px";
+    lbl.style.color = LABEL_COLOR[r.e.kind];
+    lbl.textContent = r.e.label;
     canvas.appendChild(lbl);
   });
-
-  // nodes
-  Object.values(state.nodes).forEach(n => canvas.appendChild(renderNode(n)));
-
-  // notes
-  state.notes.forEach(note => canvas.appendChild(renderNote(note)));
-}
-
-function rectOf(n) { return { x: n.x, y: n.y, w: n.w, h: n.h }; }
-function ptTop(r) { return { x: r.x + r.w / 2, y: r.y }; }
-function ptBottom(r) { return { x: r.x + r.w / 2, y: r.y + r.h }; }
-function ptLeft(r) { return { x: r.x, y: r.y + r.h / 2 }; }
-function ptRight(r) { return { x: r.x + r.w, y: r.y + r.h / 2 }; }
-
-function pathD(points) {
-  return "M" + points.map(p => `${p.x},${p.y}`).join(" L");
-}
-
-function renderEdge(e) {
-  const a = state.nodes[e.from], b = state.nodes[e.to];
-  if (!a || !b) return "";
-  const ra = rectOf(a), rb = rectOf(b);
-  let points;
-
-  if (e.waypoints) {
-    points = [ptOfSide(ra, e.fromSide || "auto", rb), ...e.waypoints, ptOfSide(rb, e.toSide || "auto", ra)];
-  } else if (e.kind === "evidence") {
-    points = [ptBottom(ra), ptOfSide(rb, "auto", ra)];
-  } else {
-    const cA = { x: ra.x + ra.w / 2, y: ra.y + ra.h / 2 };
-    const cB = { x: rb.x + rb.w / 2, y: rb.y + rb.h / 2 };
-    const dy = cB.y - cA.y, dx = cB.x - cA.x;
-    if (Math.abs(dy) < 12) {
-      points = dx >= 0 ? [ptRight(ra), ptLeft(rb)] : [ptLeft(ra), ptRight(rb)];
-    } else if (dy > 0) {
-      const from = ptBottom(ra), to = ptTop(rb);
-      const midY = from.y + Math.max(28, (to.y - from.y) / 2);
-      points = [from, { x: from.x, y: midY }, { x: to.x, y: midY }, to];
-    } else {
-      const exit = dx >= 0 ? ptRight(ra) : ptLeft(ra);
-      const entry = ptBottom(rb);
-      const midX = exit.x + (dx >= 0 ? 36 : -36);
-      points = [exit, { x: midX, y: exit.y }, { x: midX, y: entry.y }, entry];
-    }
-  }
-
-  const cls = `flow-line ${e.kind === "main" ? "main" : e.kind === "branch" ? "branch" : e.kind === "evidence" ? "evidence" : "reject"}`;
-  // fill/stroke-width/dasharray are set as explicit attributes, not just via the
-  // CSS class — the PNG export SVG has no external stylesheet, and an SVG path
-  // with no fill defaults to solid black, which fills the enclosed area of any
-  // multi-point (elbow) path. Explicit attributes keep this correct everywhere.
-  const strokeWidth = { main: 2.5, branch: 1.75, evidence: 1.5, reject: 1.5 }[e.kind] || 2;
-  const dash = e.kind === "evidence" ? ' stroke-dasharray="5 4"' : e.kind === "reject" ? ' stroke-dasharray="3 4"' : "";
-  return `<path class="${cls}" d="${pathD(points)}" fill="none" stroke="${ARROW_COLOR[e.kind] || ARROW_COLOR.branch}" stroke-width="${strokeWidth}"${dash} marker-end="url(#arrow-${e.kind})" />`;
-}
-
-function ptOfSide(r, side, otherRect) {
-  if (side === "top") return ptTop(r);
-  if (side === "bottom") return ptBottom(r);
-  if (side === "left") return ptLeft(r);
-  if (side === "right") return ptRight(r);
-  // auto: pick side facing the other rect
-  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-  const ocx = otherRect.x + otherRect.w / 2, ocy = otherRect.y + otherRect.h / 2;
-  const dx = ocx - cx, dy = ocy - cy;
-  if (Math.abs(dx) > Math.abs(dy)) return dx >= 0 ? ptRight(r) : ptLeft(r);
-  return dy >= 0 ? ptBottom(r) : ptTop(r);
 }
 
 function renderNode(n) {
@@ -448,6 +621,14 @@ function renderNode(n) {
   el.style.minHeight = n.h + "px";
   el.dataset.id = n.id;
 
+  const close = document.createElement("button");
+  close.className = "node-close";
+  close.title = "Remove this box";
+  close.textContent = "×";
+  close.addEventListener("pointerdown", ev => ev.stopPropagation());
+  close.addEventListener("click", () => removeNode(n.id));
+  el.appendChild(close);
+
   const title = document.createElement("div");
   title.className = "title";
   title.contentEditable = "true";
@@ -457,133 +638,156 @@ function renderNode(n) {
   scopeSelectAll(title);
   el.appendChild(title);
 
-  if (n.detail) {
-    const detail = document.createElement("div");
-    detail.className = "detail";
-    detail.contentEditable = "true";
-    detail.textContent = n.detail;
-    detail.addEventListener("input", () => { state.nodes[n.id].detail = detail.textContent; });
-    detail.addEventListener("blur", () => resizeAndReroute(n.id));
-    scopeSelectAll(detail);
-    el.appendChild(detail);
-  }
+  const detail = document.createElement("div");
+  detail.className = "detail";
+  detail.contentEditable = "true";
+  detail.textContent = n.detail || "";
+  if (!n.detail) detail.style.display = "none";
+  detail.addEventListener("input", () => { state.nodes[n.id].detail = detail.innerText.replace(/\n$/, ""); });
+  detail.addEventListener("blur", () => resizeAndReroute(n.id));
+  scopeSelectAll(detail);
+  el.appendChild(detail);
+  // double-click an empty box body to add a detail line
+  el.addEventListener("dblclick", ev => {
+    if (detail.style.display === "none" && !state.connecting) { detail.style.display = ""; detail.focus(); ev.preventDefault(); }
+  });
 
-  makeDraggable(el, n.id, (dx, dy) => {
-    state.nodes[n.id].x += dx;
-    state.nodes[n.id].y += dy;
-  }, () => rerouteOnly());
-
+  makeDraggable(el, (dx, dy) => { state.nodes[n.id].x += dx; state.nodes[n.id].y += dy; });
   return el;
 }
 
 function resizeAndReroute(id) {
-  // let the browser reflow, then re-measure the node's rendered height
   requestAnimationFrame(() => {
-    const el = document.querySelector(`.node[data-id="${id}"]`);
-    if (el) state.nodes[id].h = Math.max(el.offsetHeight, (NODE_SIZE[state.nodes[id].type] || NODE_SIZE.process).h);
+    const el = document.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
+    if (el && state.nodes[id]) state.nodes[id].h = Math.max(el.offsetHeight, (NODE_SIZE[state.nodes[id].type] || NODE_SIZE.process).h);
     rerouteOnly();
+    renderSummary();
   });
 }
 
-function rerouteOnly() {
-  const bounds = canvasBounds();
-  const canvas = document.getElementById("canvas");
-  canvas.style.width = bounds.width + "px";
-  canvas.style.height = bounds.height + "px";
-  const svg = document.getElementById("edge-svg");
-  svg.setAttribute("width", bounds.width);
-  svg.setAttribute("height", bounds.height);
-  svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
-  const defs = document.getElementById("edge-defs").outerHTML;
-  const zoneSvgParts = (DIAGRAM_DATA.zones || []).map(z => {
-    const start = gridToPixel(z.colStart, 0, GRID.colW);
-    const end = gridToPixel(z.colEnd, 0, GRID.colW);
-    const x = start.x - (GRID.gutter / 2) - 14;
-    const width = (end.x + GRID.colW) - start.x + (GRID.gutter / 2) + 28;
-    return `<rect x="${x}" y="${GRID.padY - 40}" width="${width}" height="${bounds.height - GRID.padY + 10}" rx="12" fill="var(--zone-bg)" />`;
-  }).join("");
-  const edgeParts = DIAGRAM_DATA.edges.map(e => renderEdge(e)).join("");
-  svg.innerHTML = defs + zoneSvgParts + edgeParts;
-
-  document.querySelectorAll(".node").forEach(el => {
-    const n = state.nodes[el.dataset.id];
-    el.style.left = n.x + "px";
-    el.style.top = n.y + "px";
-  });
-  document.querySelectorAll(".edge-label").forEach(el => el.remove());
-  DIAGRAM_DATA.edges.forEach(e => {
-    if (!e.label) return;
-    const a = state.nodes[e.from], b = state.nodes[e.to];
-    if (!a || !b) return;
-    const mx = (a.x + a.w / 2 + b.x + b.w / 2) / 2;
-    const my = (a.y + a.h / 2 + b.y + b.h / 2) / 2;
-    const lbl = document.createElement("div");
-    lbl.className = "edge-label";
-    lbl.style.left = mx + "px";
-    lbl.style.top = my + "px";
-    lbl.style.color = `var(--${e.kind === 'reject' ? 'error' : e.kind === 'main' ? 'success' : 'decision'})`;
-    lbl.textContent = e.label;
-    document.getElementById("canvas").appendChild(lbl);
-  });
+function removeNode(id) {
+  delete state.nodes[id];
+  state.edges = state.edges.filter(e => e.from !== id && e.to !== id);
+  document.querySelector(`.node[data-id="${CSS.escape(id)}"]`)?.remove();
+  rerouteOnly();
+  renderSummary();
+  renderLegend();
+  toast("Box removed.");
 }
 
-// Drag is threshold-based: a plain click (no movement) always reaches the
-// browser's normal focus/caret behavior for editable text underneath, even
-// though the drag handler is on the same element. Only once the pointer
-// moves past a few px do we treat it as a drag and take over.
+// Drag is threshold-based so a plain click still reaches the editable text.
 const DRAG_THRESHOLD = 4;
-function makeDraggable(el, id, onMove, onEnd) {
+function makeDraggable(el, onMove) {
   let down = false, dragging = false, startX = 0, startY = 0, lastX = 0, lastY = 0, pid = null;
   el.addEventListener("pointerdown", ev => {
-    if (ev.button !== undefined && ev.button !== 0) return;
+    if (state.connecting || (ev.button !== undefined && ev.button !== 0)) return;
     down = true; dragging = false;
     startX = lastX = ev.clientX; startY = lastY = ev.clientY;
     pid = ev.pointerId;
   });
-  el.addEventListener("pointermove", ev => {
+  // listen on window: a fast first move can leave the box before the drag starts
+  window.addEventListener("pointermove", ev => {
     if (!down || ev.pointerId !== pid) return;
     if (!dragging) {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
       dragging = true;
       el.classList.add("dragging");
       el.setPointerCapture(pid);
-      // mid-drag, not mid-edit: drop any active text focus so a stray caret doesn't linger
-      if (document.activeElement && el.contains(document.activeElement) && document.activeElement !== el) {
-        document.activeElement.blur();
-      }
+      if (document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
     }
     const dx = ev.clientX - lastX, dy = ev.clientY - lastY;
     lastX = ev.clientX; lastY = ev.clientY;
     onMove(dx, dy);
-    rerouteOnly();
+    if (el.classList.contains("note")) { el.style.left = parseFloat(el.style.left) + dx + "px"; el.style.top = parseFloat(el.style.top) + dy + "px"; }
+    else rerouteOnly();
   });
-  function stop(ev) {
+  function stop() {
     down = false;
     if (!dragging) return;
     dragging = false;
     el.classList.remove("dragging");
-    if (onEnd) onEnd();
+    rerouteOnly();
+    renderSummary();
   }
-  el.addEventListener("pointerup", stop);
-  el.addEventListener("pointercancel", stop);
+  window.addEventListener("pointerup", stop);
+  window.addEventListener("pointercancel", stop);
 }
 
-// Ctrl/Cmd+A inside a contenteditable div selects the whole page by default
-// in most browsers (it isn't a real form field) — scope it to just this element.
-function selectAllInEditable(el) {
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
+// Ctrl/Cmd+A in a contenteditable selects the whole page by default: scope it.
 function scopeSelectAll(el) {
   el.addEventListener("keydown", ev => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a") {
       ev.preventDefault();
-      selectAllInEditable(el);
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
     }
   });
+}
+
+// ---------- live meeting tools: add step, connect ----------
+function freeCell() {
+  const taken = new Set(Object.values(state.nodes).map(n => {
+    const col = Math.round((n.x - GRID.padX) / (GRID.colW + GRID.gutter));
+    const row = Math.round((n.y - GRID.padY) / GRID.rowH);
+    return col + ":" + row;
+  }));
+  const maxCol = Math.max(0, ...Object.values(state.nodes).map(n => n.col ?? 0));
+  for (let row = 1; row < 20; row++) for (let col = 0; col <= maxCol; col++)
+    if (!taken.has(col + ":" + row)) return { col, row };
+  return { col: 0, row: 20 };
+}
+
+function addStep() {
+  const { col, row } = freeCell();
+  const size = NODE_SIZE.process;
+  const pos = gridToPixel(col, row, size.w);
+  const id = "step-" + state.stepSeq++;
+  state.nodes[id] = { id, col, row, type: "process", title: "New step", detail: "", x: pos.x, y: pos.y, w: size.w, h: size.h };
+  const el = renderNode(state.nodes[id]);
+  $("canvas").appendChild(el);
+  rerouteOnly();
+  renderLegend();
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const t = el.querySelector(".title");
+  t.focus();
+  const range = document.createRange(); range.selectNodeContents(t);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  toast("New step added. Type its name, drag it into place, then use Connect.");
+}
+
+function setConnecting(on) {
+  state.connecting = on;
+  state.connectFrom = null;
+  $("connect-btn").classList.toggle("active", on);
+  $("connect-btn").textContent = on ? "Connecting… (Esc)" : "Connect";
+  $("canvas").classList.toggle("connecting", on);
+  document.querySelectorAll(".node.connect-source").forEach(n => n.classList.remove("connect-source"));
+  document.querySelectorAll(".node .title, .node .detail").forEach(t => t.contentEditable = on ? "false" : "true");
+  if (on) toast("Click the box the arrow starts from, then the box it goes to.");
+}
+
+function handleConnectClick(id) {
+  if (!state.connectFrom) {
+    state.connectFrom = id;
+    document.querySelector(`.node[data-id="${CSS.escape(id)}"]`)?.classList.add("connect-source");
+    return;
+  }
+  const from = state.connectFrom, to = id;
+  document.querySelectorAll(".node.connect-source").forEach(n => n.classList.remove("connect-source"));
+  state.connectFrom = null;
+  if (from === to) return;
+  const existing = state.edges.findIndex(e => e.from === from && e.to === to);
+  if (existing >= 0) { state.edges.splice(existing, 1); toast("Arrow removed."); }
+  else {
+    const a = state.nodes[from], b = state.nodes[to];
+    const sameRow = Math.abs(a.y - b.y) < 40;
+    state.edges.push({ from, to, kind: sameRow ? "main" : "branch" });
+    toast("Arrow added. Connect the same two boxes again to remove it.");
+  }
+  rerouteOnly();
 }
 
 // ---------- notes ----------
@@ -598,105 +802,128 @@ function renderNote(note) {
   close.className = "note-close";
   close.textContent = "×";
   close.addEventListener("pointerdown", ev => ev.stopPropagation());
-  close.addEventListener("click", () => {
-    state.notes = state.notes.filter(n => n.id !== note.id);
-    el.remove();
-  });
+  close.addEventListener("click", () => { state.notes = state.notes.filter(n => n.id !== note.id); el.remove(); });
   el.appendChild(close);
 
   const body = document.createElement("div");
   body.className = "note-body";
   body.contentEditable = "true";
   body.textContent = note.text;
-  body.addEventListener("input", () => { note.text = body.textContent; });
+  body.addEventListener("input", () => { note.text = body.innerText; });
   scopeSelectAll(body);
   el.appendChild(body);
 
-  makeDraggable(el, note.id, (dx, dy) => { note.x += dx; note.y += dy; el.style.left = note.x + "px"; el.style.top = note.y + "px"; });
+  makeDraggable(el, (dx, dy) => { note.x += dx; note.y += dy; });
   return el;
 }
 
 function addNote() {
   const scroller = document.querySelector(".canvas-scroller");
-  // cascade successive notes diagonally, starting below the top row, so a new
-  // note never spawns directly on top of a box or an earlier note
   const cascade = (state.notes.length % 8) * 26;
-  const note = {
-    id: "note-" + state.noteSeq++,
-    x: scroller.scrollLeft + 40 + cascade,
-    y: scroller.scrollTop + GRID.padY + 240 + cascade,
-    text: ""
-  };
+  const note = { id: "note-" + state.noteSeq++, x: scroller.scrollLeft + 40 + cascade, y: scroller.scrollTop + GRID.padY + 240 + cascade, text: "" };
   state.notes.push(note);
   const el = renderNote(note);
-  document.getElementById("canvas").appendChild(el);
-  requestAnimationFrame(() => el.querySelector(".note-body").focus());
+  $("canvas").appendChild(el);
+  el.querySelector(".note-body").focus();
 }
 
-// ---------- PNG export (diagram only, no header/toolbar/glossary) ----------
-function escapeXML(str) {
-  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-// for interpolating into a "..." XML attribute (e.g. a resolved font-family
-// list, which contains literal double quotes around names like "Segoe UI")
-function escapeAttr(str) {
-  return escapeXML(str).replace(/"/g, "&quot;");
-}
-
-function buildExportSVG(bounds) {
-  const varNames = ["--bg","--surface","--surface-alt","--ink","--ink-muted","--border",
-    "--accent","--accent-soft","--accent-line","--trigger","--trigger-fill","--trigger-line",
-    "--decision","--decision-fill","--decision-line","--success","--success-fill","--success-line",
-    "--error","--error-fill","--error-line","--note-fill","--note-line","--note-ink",
-    "--zone-bg","--zone-label","--font-sans","--font-mono"];
-  const cs = getComputedStyle(document.documentElement);
-  const rootVars = ":root{" + varNames.map(v => `${v}:${cs.getPropertyValue(v).trim()};`).join("") + "}";
-
-  const defsMarkers = Object.entries(ARROW_COLOR).map(([kind, color]) => `
-    <marker id="arrow-${kind}" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
-      <path d="M0,0 L8,4 L0,8 Z" fill="${color}" />
-    </marker>`).join("");
-
-  const zoneParts = (DIAGRAM_DATA.zones || []).map(z => {
-    const start = gridToPixel(z.colStart, 0, GRID.colW);
-    const end = gridToPixel(z.colEnd, 0, GRID.colW);
-    const x = start.x - (GRID.gutter / 2) - 14;
-    const width = (end.x + GRID.colW) - start.x + (GRID.gutter / 2) + 28;
-    return `<rect x="${x}" y="${GRID.padY - 40}" width="${width}" height="${bounds.height - GRID.padY + 10}" rx="12" fill="var(--zone-bg)" />`;
-  }).join("");
-
-  const zoneLabels = (DIAGRAM_DATA.zones || []).map(z => {
-    const start = gridToPixel(z.colStart, 0, GRID.colW);
-    return `<text x="${start.x - GRID.gutter / 2}" y="34" font-family="var(--font-mono)" font-size="11" letter-spacing="1" fill="var(--zone-label)">${escapeXML(z.label.toUpperCase())}</text>`;
-  }).join("");
-
-  const edgeParts = DIAGRAM_DATA.edges.map(e => renderEdge(e)).join("");
-
-  const edgeLabelParts = DIAGRAM_DATA.edges.filter(e => e.label).map(e => {
-    const a = state.nodes[e.from], b = state.nodes[e.to];
-    if (!a || !b) return "";
-    const mx = (a.x + a.w / 2 + b.x + b.w / 2) / 2;
-    const my = (a.y + a.h / 2 + b.y + b.h / 2) / 2;
-    const color = `var(--${e.kind === "reject" ? "error" : e.kind === "main" ? "success" : "decision"})`;
-    const labelW = e.label.length * 6.2 + 12;
-    return `<rect x="${mx - 4}" y="${my - 12}" width="${labelW}" height="16" rx="3" fill="var(--surface)" /><text x="${mx + 2}" y="${my}" font-family="var(--font-mono)" font-size="11" fill="${color}">${escapeXML(e.label)}</text>`;
-  }).join("");
-
-  const nodeParts = Object.values(state.nodes).map(n => renderExportNode(n)).join("");
-  const noteParts = state.notes.map(note => renderExportNote(note)).join("");
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${bounds.width}" height="${bounds.height}" viewBox="0 0 ${bounds.width} ${bounds.height}">
-    <style>${rootVars}</style>
-    <rect x="0" y="0" width="${bounds.width}" height="${bounds.height}" fill="var(--surface)" />
-    <defs>${defsMarkers}</defs>
-    ${zoneParts}${zoneLabels}${edgeParts}${edgeLabelParts}${nodeParts}${noteParts}
-  </svg>`;
+// ---------- copy JSON: the way to keep a meeting's changes ----------
+function currentData() {
+  const nodes = Object.values(state.nodes).map(n => {
+    const o = { id: n.id, col: n.col, row: n.row, type: n.type, title: n.title };
+    if (n.short) o.short = n.short;
+    if (n.detail) o.detail = n.detail;
+    o.x = Math.round(n.x); o.y = Math.round(n.y);
+    return o;
+  });
+  const edges = state.edges.map(e => { const o = { from: e.from, to: e.to, kind: e.kind }; if (e.label) o.label = e.label; if (e.waypoints) o.waypoints = e.waypoints; return o; });
+  const out = {
+    meta: { eyebrow: $("eyebrow").innerText.trim(), title: $("title").innerText.trim(), subtitle: $("subtitle").innerText.trim(), footnote: $("footnote").innerText.trim() },
+    zones: DIAGRAM_DATA.zones || [], nodes, edges
+  };
+  if (DIAGRAM_DATA.glossary) out.glossary = DIAGRAM_DATA.glossary;
+  const notes = state.notes.filter(n => n.text.trim()).map(n => ({ x: Math.round(n.x), y: Math.round(n.y), text: n.text.trim() }));
+  if (notes.length) out.notes = notes;
+  return out;
 }
 
-// Canvas export can't use <foreignObject> (embedded HTML) — Chrome permanently
-// taints any canvas drawn from an SVG that contains one, regardless of origin.
-// So nodes/notes are rendered as plain SVG shapes + measured, manually
-// word-wrapped text instead of reusing the live HTML/CSS box markup.
+function showModal({ title, text, textarea, img }) {
+  $("modal-title").textContent = title;
+  $("modal-text").textContent = text || "";
+  $("modal-textarea").style.display = textarea != null ? "" : "none";
+  $("modal-textarea").value = textarea || "";
+  $("modal-img").style.display = img ? "" : "none";
+  if (img) $("modal-img").src = img;
+  $("modal").classList.add("show");
+  if (textarea != null) $("modal-textarea").select();
+}
+
+function copyJSON() {
+  const text = "Rebuild this process-flow-diagram with this DIAGRAM_DATA:\n\n" + JSON.stringify(currentData(), null, 2);
+  const fallback = () => showModal({ title: "Diagram JSON", text: "Clipboard access was blocked here. Select all and copy, then paste it back to Claude to save this version.", textarea: text });
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast("Copied. Paste it to Claude to save this version."), fallback);
+  } else fallback();
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// ---------- files: Claude artifact downloads capability, plain download, or preview ----------
+let downloadsP = null;
+function getDownloads() {
+  if (!downloadsP) downloadsP = (window.claude && typeof window.claude.use === "function")
+    ? Promise.resolve(window.claude.use("downloads")).catch(() => null) : Promise.resolve(null);
+  return downloadsP;
+}
+function fileName(ext) {
+  const base = ($("title").innerText || "process-flow").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  return (base || "process-flow") + "." + ext;
+}
+async function saveFile(name, blob, onBlocked) {
+  const d = await getDownloads();
+  if (d) {
+    try { await d.save({ filename: name, data: blob }); toast("Saved " + name); return; }
+    catch (err) { if (err && err.code === "declined") { toast("Download cancelled."); return; } }
+  }
+  if (IN_FRAME) { onBlocked(); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast("Downloaded " + name);
+}
+
+function saveHTML() {
+  const s = PRISTINE_HTML.indexOf("const DIAGRAM_DATA = {");
+  const e = PRISTINE_HTML.indexOf("\n};", s) + 3;
+  const data = JSON.stringify(currentData(), null, 2).replace(/</g, "\\u003c");
+  const title = esc($("title").innerText.trim() || "Process Flow");
+  const html = (PRISTINE_HTML.slice(0, s) + "const DIAGRAM_DATA = " + data + ";" + PRISTINE_HTML.slice(e))
+    .replace(/<title>[\s\S]*?<\/title>/, "<title>" + title + "</title>");
+  const name = fileName("html");
+  saveFile(name, new Blob([html], { type: "text/html" }), () => showModal({
+    title: "Save HTML", text: "Downloads are blocked in this viewer. Copy everything below into a file named " + name + " and open it in a browser.", textarea: html }));
+}
+
+function printPage() {
+  if (IN_FRAME) {
+    showModal({ title: "Print / PDF", text: "Printing is blocked inside this viewer. Click Save HTML, open the file in your browser, then print it (Ctrl/Cmd + P, Save as PDF). Export PNG also works for slides and emails." });
+    return;
+  }
+  window.print();
+}
+
+// ---------- PNG export (diagram only) ----------
+// No <foreignObject>: Chrome taints any canvas drawn from an SVG containing one,
+// so boxes and notes are drawn as plain SVG shapes with measured, wrapped text.
 const TYPE_COLORS = {
   trigger: { fill: "var(--trigger-fill)", stroke: "var(--trigger-line)", text: "var(--trigger)" },
   decision: { fill: "var(--decision-fill)", stroke: "var(--decision-line)", text: "var(--decision)" },
@@ -710,150 +937,150 @@ function measureCtx() {
   if (!measureCtx._ctx) measureCtx._ctx = document.createElement("canvas").getContext("2d");
   return measureCtx._ctx;
 }
-
 function wrapText(text, maxWidth, font) {
   const ctx = measureCtx();
   ctx.font = font;
-  const words = text.split(/\s+/).filter(Boolean);
   const lines = [];
-  let line = "";
-  for (const word of words) {
-    const test = line ? line + " " + word : word;
-    if (line && ctx.measureText(test).width > maxWidth) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = test;
-    }
-  }
-  if (line) lines.push(line);
+  String(text || "").split("\n").forEach(par => {
+    let line = "";
+    par.split(/\s+/).filter(Boolean).forEach(word => {
+      const test = line ? line + " " + word : word;
+      if (line && ctx.measureText(test).width > maxWidth) { lines.push(line); line = word; } else line = test;
+    });
+    lines.push(line);
+  });
   return lines;
 }
-
 function resolvedFont() {
   const cs = getComputedStyle(document.documentElement);
   return { sans: cs.getPropertyValue("--font-sans").trim(), mono: cs.getPropertyValue("--font-mono").trim() };
 }
 
+function buildExportSVG(bounds) {
+  const varNames = ["--bg","--surface","--surface-alt","--ink","--ink-muted","--border",
+    "--accent","--accent-soft","--accent-line","--trigger","--trigger-fill","--trigger-line",
+    "--decision","--decision-fill","--decision-line","--success","--success-fill","--success-line",
+    "--error","--error-fill","--error-line","--note-fill","--note-line","--note-ink",
+    "--zone-bg","--zone-label","--font-sans","--font-mono"];
+  const cs = getComputedStyle(document.documentElement);
+  const rootVars = ":root{" + varNames.map(v => `${v}:${cs.getPropertyValue(v).trim()};`).join("") + "}";
+  const fonts = resolvedFont();
+
+  const zoneLabels = (DIAGRAM_DATA.zones || []).map(z => {
+    const start = gridToPixel(z.colStart, 0, GRID.colW);
+    return `<text x="${start.x - GRID.gutter / 2 + 20}" y="32" font-family="${esc(fonts.mono)}" font-size="11" letter-spacing="1" fill="var(--zone-label)">${esc(z.label.toUpperCase())}</text>`;
+  }).join("");
+
+  const labels = state.routes.filter(r => r.label).map(r => {
+    const L = r.label;
+    return `<rect x="${L.x - L.w / 2}" y="${L.y - 9}" width="${L.w}" height="18" rx="4" fill="var(--surface)" /><text x="${L.x}" y="${L.y + 4}" text-anchor="middle" font-family="${esc(fonts.mono)}" font-size="11" fill="${LABEL_COLOR[r.e.kind]}">${esc(r.e.label)}</text>`;
+  }).join("");
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${bounds.width}" height="${bounds.height}" viewBox="0 0 ${bounds.width} ${bounds.height}">
+    <style>${rootVars}</style>
+    <rect x="0" y="0" width="${bounds.width}" height="${bounds.height}" fill="var(--surface)" />
+    <defs>${markerDefs()}</defs>
+    ${zoneRects(bounds)}${zoneLabels}${state.routes.map(edgePath).join("")}${labels}
+    ${Object.values(state.nodes).map(renderExportNode).join("")}${state.notes.map(renderExportNote).join("")}
+  </svg>`;
+}
+
 function renderExportNode(n) {
   const fonts = resolvedFont();
   const isDecision = n.type === "decision";
-  const rx = isDecision ? 14 : 8;
-  const padX = 13, padY = 11;
-  const titleFont = `600 13.5px ${fonts.sans}`;
-  const detailFont = `11px ${fonts.mono}`;
-  const maxTextW = n.w - padX * 2;
-
-  const titleLines = wrapText(n.title, maxTextW, titleFont);
-  const detailLines = n.detail ? n.detail.split("\n") : [];
-
-  const titleLH = 17, detailLH = 15.5, gapAfterTitle = n.detail ? 6 : 0;
-  const contentH = padY * 2 + titleLines.length * titleLH + gapAfterTitle + detailLines.length * detailLH;
+  const padX = 13, padY = 11, maxTextW = n.w - padX * 2;
+  const titleLines = wrapText(n.title, maxTextW, `600 13.5px ${fonts.sans}`);
+  const detailLines = n.detail ? wrapText(n.detail, maxTextW, `11px ${fonts.mono}`) : [];
+  const titleLH = 17, detailLH = 15.5, gap = detailLines.length ? 6 : 0;
+  const contentH = padY * 2 + titleLines.length * titleLH + gap + detailLines.length * detailLH;
   const boxH = Math.max(n.h, contentH);
-
   const colors = TYPE_COLORS[n.type] || TYPE_COLORS.process;
   const anchor = isDecision ? "middle" : "start";
   const textX = isDecision ? n.x + n.w / 2 : n.x + padX;
-
-  let cy = n.y + padY + titleLH * 0.78;
-  if (isDecision) {
-    // vertically center the (usually short) title block within the pill
-    const totalTextH = titleLines.length * titleLH;
-    cy = n.y + (boxH - totalTextH) / 2 + titleLH * 0.78;
-  }
-
-  const titleTspans = titleLines.map((line, i) =>
-    `<tspan x="${textX}" y="${cy + i * titleLH}">${escapeXML(line)}</tspan>`).join("");
-
-  let detailTspans = "";
-  if (detailLines.length) {
-    const detailStartY = n.y + padY + titleLines.length * titleLH + gapAfterTitle + detailLH * 0.7;
-    detailTspans = detailLines.map((line, i) =>
-      `<tspan x="${textX}" y="${detailStartY + i * detailLH}">${escapeXML(line)}</tspan>`).join("");
-  }
-
+  const top = n.y + (boxH - contentH) / 2 + padY;
+  const titleT = titleLines.map((l, i) => `<tspan x="${textX}" y="${top + titleLH * 0.78 + i * titleLH}">${esc(l)}</tspan>`).join("");
+  const dStart = top + titleLines.length * titleLH + gap + detailLH * 0.7;
+  const detailT = detailLines.map((l, i) => `<tspan x="${textX}" y="${dStart + i * detailLH}">${esc(l)}</tspan>`).join("");
   return `
-    <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${boxH}" rx="${rx}" fill="${colors.fill}" stroke="${colors.stroke}" stroke-width="1.5" />
-    <text font-family="${escapeAttr(fonts.sans)}" font-size="13.5" font-weight="600" fill="${colors.text}" text-anchor="${anchor}">${titleTspans}</text>
-    ${detailLines.length ? `<text font-family="${escapeAttr(fonts.mono)}" font-size="11" fill="${colors.text}" fill-opacity="0.92" text-anchor="${anchor}">${detailTspans}</text>` : ""}`;
+    <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${boxH}" rx="${isDecision ? 14 : 8}" fill="${colors.fill}" stroke="${colors.stroke}" stroke-width="1.5" />
+    <text font-family="${esc(fonts.sans)}" font-size="13.5" font-weight="600" fill="${colors.text}" text-anchor="${anchor}">${titleT}</text>
+    ${detailLines.length ? `<text font-family="${esc(fonts.mono)}" font-size="11" fill="${colors.text}" fill-opacity="0.92" text-anchor="${anchor}">${detailT}</text>` : ""}`;
 }
 
 function renderExportNote(note) {
   const fonts = resolvedFont();
-  const w = 180, padX = 12, padY = 10;
-  const font = `12.5px ${fonts.sans}`;
-  const lines = wrapText(note.text || "", w - padX * 2, font);
-  const lh = 17;
+  const w = 180, padX = 12, padY = 10, lh = 17;
+  const lines = wrapText(note.text || "", w - padX * 2, `12.5px ${fonts.sans}`);
   const h = Math.max(96, padY * 2 + Math.max(lines.length, 3) * lh);
-  const tspans = lines.map((line, i) =>
-    `<tspan x="${note.x + padX}" y="${note.y + padY + lh * 0.75 + i * lh}">${escapeXML(line)}</tspan>`).join("");
+  const t = lines.map((l, i) => `<tspan x="${note.x + padX}" y="${note.y + padY + lh * 0.75 + i * lh}">${esc(l)}</tspan>`).join("");
   return `
     <rect x="${note.x}" y="${note.y}" width="${w}" height="${h}" rx="4" fill="var(--note-fill)" stroke="var(--note-line)" stroke-width="1.5" />
-    <text font-family="${escapeAttr(fonts.sans)}" font-size="12.5" fill="var(--note-ink)">${tspans}</text>`;
+    <text font-family="${esc(fonts.sans)}" font-size="12.5" fill="var(--note-ink)">${t}</text>`;
 }
 
 function exportPNG() {
+  toast("Preparing image…");
   const bounds = canvasBounds();
   const scale = 2;
-  const svgStr = buildExportSVG(bounds);
-  const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+  const blob = new Blob([buildExportSVG(bounds)], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const img = new Image();
   img.onload = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(bounds.width * scale);
-    canvas.height = Math.ceil(bounds.height * scale);
-    const ctx = canvas.getContext("2d");
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(bounds.width * scale);
+    c.height = Math.ceil(bounds.height * scale);
+    const ctx = c.getContext("2d");
     ctx.scale(scale, scale);
     ctx.drawImage(img, 0, 0);
     URL.revokeObjectURL(url);
-    canvas.toBlob(pngBlob => {
-      const a = document.createElement("a");
-      const filename = (DIAGRAM_DATA.meta.title || "process-flow").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-      a.href = URL.createObjectURL(pngBlob);
-      a.download = filename + ".png";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+    c.toBlob(pngBlob => {
+      saveFile(fileName("png"), pngBlob, () => showModal({
+        title: "Diagram image", text: "Downloads are blocked in this viewer. Right-click the image to copy it or save it.", img: URL.createObjectURL(pngBlob) }));
     }, "image/png");
   };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
-    alert("PNG export failed to render — try Print / PDF instead.");
-  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("PNG export failed here. Use Save HTML instead."); };
   img.src = url;
 }
 
-// ---------- summary strip ----------
+// ---------- summary strip + glossary ----------
 function renderSummary() {
-  const mainNodes = DIAGRAM_DATA.nodes.filter(n => n.row === 0).sort((a, b) => a.col - b.col);
-  const track = document.getElementById("summary-track");
-  track.innerHTML = mainNodes.map((n, i) => {
-    const isLast = i === mainNodes.length - 1;
-    const label = n.short || n.id.toUpperCase();
-    return `<div class="summary-node"><div class="summary-dot ${isLast ? 'end' : ''}"></div><span>${label}</span></div>` +
-      (isLast ? "" : `<div class="summary-connector"></div>`);
+  const spine = Object.values(state.nodes).filter(n => Math.round((n.y - GRID.padY) / GRID.rowH) === 0).sort((a, b) => a.x - b.x);
+  $("summary-track").innerHTML = spine.map((n, i) => {
+    const last = i === spine.length - 1;
+    const label = n.short || (n.id.startsWith("step-") ? n.title : n.id.toUpperCase());
+    return `<div class="summary-node"><div class="summary-dot ${last ? 'end' : ''}"></div><span>${esc(label)}</span></div>` + (last ? "" : `<div class="summary-connector"></div>`);
   }).join("");
 }
 
-// ---------- glossary ----------
 function renderGlossary() {
   const rows = DIAGRAM_DATA.glossary;
   if (!rows || !rows.length) return;
-  document.getElementById("glossary-wrap").style.display = "";
-  document.getElementById("glossary-body").innerHTML = rows.map(r => `
-    <tr><td class="step">${r.step}</td><td class="tcode">${r.tcode}</td><td>${r.doc}</td><td>${r.note}</td></tr>
-  `).join("");
+  $("glossary-wrap").style.display = "";
+  $("glossary-body").innerHTML = rows.map(r =>
+    `<tr><td class="step">${esc(r.step)}</td><td class="tcode">${esc(r.tcode)}</td><td>${esc(r.doc)}</td><td>${esc(r.note)}</td></tr>`).join("");
 }
 
-document.getElementById("add-note-btn").addEventListener("click", addNote);
-document.getElementById("export-png-btn").addEventListener("click", exportPNG);
-document.getElementById("print-btn").addEventListener("click", () => window.print());
+// ---------- wiring ----------
+$("add-note-btn").addEventListener("click", addNote);
+$("add-step-btn").addEventListener("click", addStep);
+$("connect-btn").addEventListener("click", () => setConnecting(!state.connecting));
+$("export-png-btn").addEventListener("click", exportPNG);
+$("print-btn").addEventListener("click", printPage);
+$("save-html-btn").addEventListener("click", saveHTML);
+$("copy-json-btn").addEventListener("click", copyJSON);
+$("modal-close").addEventListener("click", () => $("modal").classList.remove("show"));
+$("canvas").addEventListener("click", ev => {
+  if (!state.connecting) return;
+  const nodeEl = ev.target.closest(".node");
+  if (nodeEl && !ev.target.closest(".node-close")) handleConnectClick(nodeEl.dataset.id);
+});
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && state.connecting) setConnecting(false); });
 
+getDownloads();
+showWarnings(validate());
 buildInitialState();
 render();
-// remeasure once after first paint in case wrapped text made a box taller
-// than its default, so initial connectors land on the true edge
+// remeasure after first paint: wrapped text can make a box taller than its default
 requestAnimationFrame(() => {
   document.querySelectorAll(".node").forEach(el => {
     const n = state.nodes[el.dataset.id];
@@ -862,3 +1089,5 @@ requestAnimationFrame(() => {
   rerouteOnly();
 });
 </script>
+</body>
+</html>
